@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chuyến xe về quê tìm chữ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Nunito', sans-serif; }
+        .bg-countryside { background: linear-gradient(to bottom, #dcfce7, #fef9c3); }
+        .bus { transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .item-card { transition: all 0.5s ease; cursor: pointer; }
+        .shake { animation: shake 0.5s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-15px); }
+            75% { transform: translateX(15px); }
+        }
+        .correct-fly { animation: flyToBus 0.8s forwards; }
+        @keyframes flyToBus {
+            0% { transform: scale(1) translateY(0); opacity: 1; }
+            100% { transform: scale(0.2) translateY(-300px); opacity: 0; }
+        }
+        .confetti { position: absolute; pointer-events: none; }
+    </style>
+</head>
+<body class="bg-countryside min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div id="game-app" class="max-w-4xl w-full bg-white/80 backdrop-blur-md rounded-3xl p-6 shadow-2xl border-4 border-white">
+        
+        <!-- Header -->
+        <header class="text-center mb-6">
+            <h1 class="text-4xl font-extrabold text-orange-600 mb-2">🌻 Chuyến xe về quê tìm chữ</h1>
+            <p class="text-xl text-green-700 font-bold" id="status-msg">Hãy chọn đúng chữ cái cho từ nhé!</p>
+            <div class="mt-4 text-3xl font-bold bg-white/50 inline-block px-6 py-2 rounded-full border-2 border-orange-200">
+                Điểm: <span id="score" class="text-red-500">0</span>
+            </div>
+        </header>
+
+        <!-- Game Screen -->
+        <div id="main-scene" class="relative h-96 flex items-center justify-around">
+            <!-- Buses -->
+            <div id="bus-s" class="bus bg-blue-500 text-white p-8 rounded-3xl w-40 text-center shadow-lg border-4 border-white cursor-pointer hover:bg-blue-600 hover:scale-105" onclick="checkAnswer('s')">
+                <div class="text-7xl font-black">S</div>
+                <div class="mt-2 text-lg font-bold">XE S</div>
+            </div>
+            
+            <!-- Current Item -->
+            <div id="current-item-container" class="relative">
+                <div id="item-display" class="item-card bg-white p-10 rounded-full border-8 border-orange-400 shadow-2xl text-center">
+                    <div id="item-icon" class="text-7xl mb-2">🌾</div>
+                    <div id="item-text" class="text-4xl font-black text-gray-800">Sông</div>
+                </div>
+            </div>
+
+            <div id="bus-x" class="bus bg-red-500 text-white p-8 rounded-3xl w-40 text-center shadow-lg border-4 border-white cursor-pointer hover:bg-red-600 hover:scale-105" onclick="checkAnswer('x')">
+                <div class="text-7xl font-black">X</div>
+                <div class="mt-2 text-lg font-bold">XE X</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Audio & Game Script -->
+    <script>
+        // --- STREAMING_CHUNK:Initializing Audio System ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playCorrectSound() {
+            playTone(523.25, 'sine', 0.2); // C5
+            setTimeout(() => playTone(659.25, 'sine', 0.2), 150); // E5
+            setTimeout(() => playTone(783.99, 'sine', 0.4), 300); // G5
+        }
+
+        function playWrongSound() {
+            playTone(200, 'sawtooth', 0.4);
+            playTone(180, 'sawtooth', 0.4);
+        }
+
+        // --- STREAMING_CHUNK:Initializing Game Data ---
+        const gameData = [
+            { word: "Sông", letter: "s", icon: "🌊" },
+            { word: "Sân đình", letter: "s", icon: "🏛️" },
+            { word: "Sen", letter: "s", icon: "🪷" },
+            { word: "Sáo", letter: "s", icon: "🎶" },
+            { word: "Xóm làng", letter: "x", icon: "🏡" },
+            { word: "Xe bò", letter: "x", icon: "🐂" },
+            { word: "Xuồng", letter: "x", icon: "🛶" },
+            { word: "Xôi", letter: "x", icon: "🍚" },
+            { word: "Suối", letter: "s", icon: "🏞️" },
+            { word: "Xoài", letter: "x", icon: "🥭" }
+        ].sort(() => Math.random() - 0.5);
+
+        let currentIndex = 0;
+        let score = 0;
+
+        // --- STREAMING_CHUNK:Defining Game Logic ---
+        function loadItem() {
+            if (currentIndex >= gameData.length) {
+                showResult();
+                return;
+            }
+            const item = gameData[currentIndex];
+            document.getElementById('item-icon').innerText = item.icon;
+            document.getElementById('item-text').innerText = item.word;
+            document.getElementById('item-display').classList.remove('correct-fly');
+        }
+
+        function checkAnswer(selectedLetter) {
+            const currentItem = gameData[currentIndex];
+            const itemElement = document.getElementById('item-display');
+            
+            if (selectedLetter === currentItem.letter) {
+                score += 10;
+                document.getElementById('score').innerText = score;
+                document.getElementById('status-msg').innerText = "Chính xác! Bé thật giỏi! 🌟";
+                itemElement.classList.add('correct-fly');
+                playCorrectSound();
+                
+                setTimeout(() => {
+                    currentIndex++;
+                    loadItem();
+                    document.getElementById('status-msg').innerText = "Tiếp tục nào bé ơi!";
+                }, 1000);
+            } else {
+                document.getElementById('status-msg').innerText = "Con hãy quan sát kỹ hơn nhé! 🔍";
+                itemElement.classList.add('shake');
+                playWrongSound();
+                setTimeout(() => itemElement.classList.remove('shake'), 500);
+            }
+        }
+
+        function showResult() {
+            document.getElementById('main-scene').innerHTML = `
+                <div class="text-center p-10 animate-bounce">
+                    <div class="text-9xl mb-4">🏆</div>
+                    <h2 class="text-4xl font-bold text-orange-600">Bé giỏi quá!</h2>
+                    <p class="text-3xl mt-4 text-green-700">Tổng điểm: ${score}</p>
+                    <button onclick="location.reload()" class="mt-8 bg-gradient-to-r from-green-400 to-blue-500 text-white px-10 py-4 rounded-full text-2xl font-black shadow-lg hover:scale-110 transition">Chơi lại nào!</button>
+                </div>
+            `;
+        }
+
+        window.onload = loadItem;
+    </script>
+</body>
+</html>
